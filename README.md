@@ -6,9 +6,9 @@ One game file, three places to play:
 
 | Where | What builds it | Native extras |
 |---|---|---|
-| iPhone app | Codemagic workflow `pastlight-ios` → App Store Connect / TestFlight | Haptics, share sheet, Game Center (`ios/App/App/PastlightPlugin.swift`) |
-| Android app | Codemagic workflow `pastlight-android` → an `.aab` you upload to Google Play | Vibration, share menu, save prints to Photos, Back button (`android/app/src/main/java/com/chrisburbank/pastlight/`) |
-| Website | GitHub Actions workflow `Website` → GitHub Pages | Installable, works offline, challenge links open in any browser |
+| iPhone app | Codemagic workflow `pastlight-ios` → App Store Connect / TestFlight | Haptics, share sheet, Game Center (`ios/App/App/PastlightPlugin.swift`), optional daily reminder |
+| Android app | Codemagic workflow `pastlight-android` → an `.aab` you upload to Google Play | Vibration, share menu, save prints to Photos, Back button (`android/app/src/main/java/com/chrisburbank/pastlight/`), optional daily reminder |
+| Website | GitHub Actions workflow `Website` → GitHub Pages | Installable, works offline, challenge links open in any browser and carry the sender's ghost |
 
 The game itself is `www/index.html`. It checks where it is running and turns the right extras on.
 

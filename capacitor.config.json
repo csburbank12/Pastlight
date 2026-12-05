@@ -17,6 +17,10 @@
       "hidden": true,
       "style": "DARK",
       "initialViewportFitValueHint": "cover"
+    },
+    "LocalNotifications": {
+      "smallIcon": "ic_stat_pastlight",
+      "iconColor": "#FF5A3C"
     }
   }
 }
