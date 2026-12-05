@@ -81,6 +81,7 @@ h2{margin:0;font-size:clamp(28px,8vw,40px);line-height:1.05;text-wrap:balance}
 .rk span:last-child{margin-left:auto;white-space:nowrap;font-variant-numeric:tabular-nums}
 .meta{display:flex;align-items:center;flex-wrap:wrap;column-gap:14px;margin-top:4px;color:var(--dim);font-size:15px}
 .meta b{color:var(--ink);font:700 17px Unbounded,system-ui,sans-serif}
+@media (max-width:440px){.meta>span:first-child{flex-basis:100%}}
 a.link{display:inline-flex;align-items:center}
 #webLinks a{color:var(--ink);text-underline-offset:3px}
 .link{background:none;border:0;min-height:44px;padding:0 2px;color:var(--dim);font-size:15px;text-decoration:underline;text-underline-offset:3px}
@@ -496,7 +497,7 @@ function renderMenu(){
   $('rkName').textContent=ri.name;$('rkNum').textContent='rank '+(ri.i+1);
   $('rkXP').textContent=ri.hi?S.xp+' / '+ri.hi+' XP':S.xp+' XP';$('rkBar').style.width=(ri.f*100).toFixed(1)+'%';
   $('dailyInfo').textContent=dateLabel()+' · '+starStr(S.dstars[k]||0)+(ds!=null?' · best '+ds:'');
-  const st=S.streak>1&&S.lastDaily===k?' · '+S.streak+'-day streak':S.streak>1&&S.lastDaily===yesterday()?' · keep your '+S.streak+'-day streak':'';
+  const st=S.streak>1&&S.lastDaily===k?' · '+S.streak+'-day streak':S.streak>1&&S.lastDaily===yesterday()?' · play for day '+(S.streak+1):'';
   $('dailyMod').textContent=todayMod().name+st;
   $('chal').hidden=!CH;
   if(CH){$('chalH').textContent=CH.daily?"Today's exposure":'Beat '+CH.target;$('chalB').textContent=CH.daily?'A friend sent you today’s lights: '+todayMod().name+'.':CH.ghost?'A friend sent their exact lights and their run. Race their ghost.':'A friend sent you their exact lights.'}
