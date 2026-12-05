@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Pastlight: your past is the obstacle</title>
+<meta name="description" content="A one-thumb arcade game. Grab the light and dodge every path you have already taken. Play free in your browser.">
+<meta name="theme-color" content="#120a0d">
+<link rel="icon" href="icons/favicon-32.png" sizes="32x32">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<!--HEAD-->
+<style>
+/* VOICE short, confident, playful: a game you can't put down
+   IDEA the page is the game's board: a live light wanders the hero and every path it takes comes back as an afterimage
+   COLOUR darkroom #120a0d, ink #f6e9e4, coral #ff5a3c for the player and the main button, cyan #39e0d0 for afterimages
+   TYPE Unbounded 800 for headlines (same as the game), DM Sans for text
+   LAYOUT hero over a live canvas; screenshots; four reasons; one more run; footer */
+@font-face{font-family:Unbounded;font-weight:700;font-display:swap;src:url(play/fonts/unbounded-latin-700-normal.woff2) format("woff2")}
+@font-face{font-family:Unbounded;font-weight:800;font-display:swap;src:url(play/fonts/unbounded-latin-800-normal.woff2) format("woff2")}
+@font-face{font-family:"DM Sans";font-weight:400;font-display:swap;src:url(play/fonts/dm-sans-latin-400-normal.woff2) format("woff2")}
+@font-face{font-family:"DM Sans";font-weight:600;font-display:swap;src:url(play/fonts/dm-sans-latin-600-normal.woff2) format("woff2")}
+:root{color-scheme:dark;--bg:#120a0d;--ink:#f6e9e4;--soft:#dcc9c4;--dim:#a78f93;--me:#ff5a3c;--echo:#39e0d0;--orb:#fff1c1;--line:#3a2026}
+*{box-sizing:border-box;min-width:0}
+html{background:var(--bg)}
+body{margin:0;color:var(--ink);font:17px/1.55 "DM Sans",system-ui,sans-serif;overflow-x:clip}
+a{color:inherit}
+.d{font-family:Unbounded,system-ui,sans-serif;font-weight:800;letter-spacing:-.02em;line-height:1.04;text-wrap:balance}
+.in{max-width:1100px;margin:0 auto;width:100%}
+.top{position:absolute;z-index:2;top:0;left:0;right:0;padding:calc(env(safe-area-inset-top,0px) + 16px) max(5vw,20px) 0}
+.top .in{display:flex;justify-content:space-between;align-items:center;gap:16px}
+.brand{display:flex;align-items:center;gap:10px;font:700 18px Unbounded,system-ui,sans-serif;text-decoration:none}
+.brand img{border-radius:9px;display:block}
+.top a.nav{color:var(--soft);text-decoration:none;font-weight:600;font-size:15px;padding:12px 4px}
+.hero{position:relative;min-height:min(100svh,900px);display:grid;align-items:end;padding:110px max(5vw,20px) max(52px,7vh);isolation:isolate}
+#sky{position:absolute;inset:0;width:100%;height:100%;z-index:-2;display:block}
+.hero::before{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(180deg,rgba(18,10,13,0) 25%,rgba(18,10,13,.8) 66%,var(--bg) 100%)}
+@media (min-width:900px){
+  .hero{align-items:center;min-height:min(86svh,780px)}
+  .hero::before{background:linear-gradient(90deg,rgba(18,10,13,.94) 0%,rgba(18,10,13,.62) 40%,rgba(18,10,13,0) 68%),linear-gradient(180deg,rgba(18,10,13,0) 78%,var(--bg))}
+}
+.hero h1{font-size:clamp(42px,8.6vw,86px);margin:0;max-width:11ch}
+.lede{font-size:clamp(17px,2.1vw,20px);color:var(--soft);max-width:35ch;margin:18px 0 26px}
+.ctas{display:flex;flex-wrap:wrap;gap:12px}
+.btn{display:inline-flex;align-items:center;justify-content:center;min-height:54px;padding:0 26px;border-radius:999px;font-weight:600;font-size:17px;text-decoration:none;border:1.5px solid #5a3640;background:rgba(18,10,13,.55);color:var(--ink);transition:transform .15s,background-color .15s}
+.btn:hover{background:rgba(58,32,38,.75)}
+.btn:active{transform:scale(.97)}
+.btn.primary{background:var(--me);border-color:var(--me);color:#fff;box-shadow:0 10px 34px rgba(255,90,60,.32)}
+.btn.primary:hover{background:#ff6c50}
+.btn:focus-visible,.brand:focus-visible,a:focus-visible{outline:3px solid var(--echo);outline-offset:3px}
+.soon{color:var(--dim);font-size:15px;margin:14px 0 0}
+.shots{padding:8px 0 0}
+.shots .in{display:flex;gap:16px;overflow-x:auto;scroll-snap-type:x mandatory;padding:4px max(5vw,20px) 14px;scrollbar-width:none;max-width:none}
+.shots .in::-webkit-scrollbar{display:none}
+.shots figure{flex:0 0 min(64vw,280px);margin:0;scroll-snap-align:center}
+.shots img{width:100%;height:auto;display:block;border-radius:clamp(16px,3vw,26px);border:1.5px solid var(--line);background:#1c0e11}
+@media (min-width:820px){.shots .in{overflow:visible;justify-content:center;max-width:1000px;padding:4px 20px 14px}.shots figure{flex:1 1 0;max-width:290px}}
+.feat{padding:72px max(5vw,20px) 40px}
+.feat h2{font-size:clamp(30px,5vw,46px);margin:0 0 34px;max-width:15ch}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:30px 40px}
+.grid h3{font:700 19px/1.25 Unbounded,system-ui,sans-serif;margin:0 0 8px;letter-spacing:-.01em}
+.grid p{margin:0;color:#cbb4b0;max-width:36ch}
+.dot{display:block;width:14px;height:14px;border-radius:50%;margin-bottom:16px}
+.end{padding:56px max(5vw,20px) 80px;text-align:center}
+.end h2{font-size:clamp(32px,6vw,56px);margin:0 0 24px}
+.end .ctas{justify-content:center}
+footer{border-top:1px solid var(--line);padding:26px max(5vw,20px) calc(env(safe-area-inset-bottom,0px) + 30px);color:var(--dim);font-size:15px}
+footer .in{display:flex;flex-wrap:wrap;gap:8px 24px;justify-content:space-between}
+footer nav{display:flex;flex-wrap:wrap;gap:8px 20px}
+footer a{color:var(--soft);text-underline-offset:3px}
+@media (prefers-reduced-motion:reduce){.btn{transition:none}}
+</style>
+</head>
+<body>
+<header class="top"><div class="in">
+  <a class="brand" href="./"><img src="icons/icon-192.png" width="34" height="34" alt="">Pastlight</a>
+  <a class="nav" href="privacy/">Support</a>
+</div></header>
+
+<main>
+<section class="hero">
+  <canvas id="sky" aria-hidden="true"></canvas>
+  <div class="in">
+    <h1 class="d">Your past is the obstacle.</h1>
+    <p class="lede">Grab the light with one thumb. Every path you take comes back as an afterimage that replays forever, and touching one ends the run.</p>
+    <div class="ctas">
+      <a class="btn primary" href="play/">Play free in your browser</a>
+      <!--APPSTORE--><a class="btn" href="{{APP_STORE_URL}}">Download for iPhone</a><!--/APPSTORE-->
+      <!--PLAYSTORE--><a class="btn" href="{{PLAY_STORE_URL}}">Get it for Android</a><!--/PLAYSTORE-->
+    </div>
+    <!--SOON--><p class="soon">{{SOON}}</p><!--/SOON-->
+  </div>
+</section>
+
+<section class="shots" aria-label="Screenshots">
+  <div class="in">
+    <figure><img src="img/shot-1.jpg" width="540" height="1174" loading="lazy" alt="Your past paths come back to hunt you: cyan afterimages chase the coral light across the board."></figure>
+    <figure><img src="img/shot-2.jpg" width="540" height="1174" loading="lazy" alt="Turn the hunters into prey: a negative light lets you erase afterimages."></figure>
+    <figure><img src="img/shot-3.jpg" width="540" height="1174" loading="lazy" alt="Every run develops into a print of the paths you took."></figure>
+  </div>
+</section>
+
+<section class="feat">
+  <div class="in">
+    <h2 class="d">Simple to learn. Hard to put down.</h2>
+    <div class="grid">
+      <div><span class="dot" style="background:var(--me)"></span><h3>One thumb</h3><p>Drag anywhere and your light follows. Fast grabs build a streak up to x9, and near misses score.</p></div>
+      <div><span class="dot" style="background:var(--echo)"></span><h3>Your past hunts you</h3><p>Every path becomes an afterimage that runs back and forth along it forever. The board fills with your own history.</p></div>
+      <div><span class="dot" style="background:var(--orb)"></span><h3>A new twist every day</h3><p>The daily exposure gives everyone the same lights and one rule change until midnight.</p></div>
+      <div><span class="dot" style="background:#ffc83d"></span><h3>Same lights, any friend</h3><p>After a run, send a link. Your friend plays your exact lights in their browser, with your score to beat.</p></div>
+    </div>
+  </div>
+</section>
+
+<section class="end">
+  <h2 class="d">One more run.</h2>
+  <div class="ctas"><a class="btn primary" href="play/">Play Pastlight</a></div>
+</section>
+</main>
+
+<footer><div class="in">
+  <span>© 2026 Chris Burbank</span>
+  <nav><a href="privacy/">Privacy and support</a><a href="mailto:chrisburbank@gmail.com">chrisburbank@gmail.com</a></nav>
+</div></footer>
+
+<script>
+(()=>{
+  const c=document.getElementById('sky'),x=c.getContext('2d');
+  const still=matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const me={x:0,y:0,vx:0,vy:0},echoes=[];
+  let W=0,H=0,orb=null,seg=[],tick=0,acc=0,last=0,seen=true;
+  const spot=()=>({x:W*(.08+.84*Math.random()),y:H*(.1+.62*Math.random())});
+  function size(){
+    const r=c.getBoundingClientRect(),d=Math.min(2,devicePixelRatio||1);
+    W=r.width;H=r.height;c.width=Math.round(W*d);c.height=Math.round(H*d);x.setTransform(d,0,0,d,0,0);
+    if(!orb){me.x=W*.62;me.y=H*.45;orb=spot()}
+  }
+  function step(){
+    tick++;
+    const dx=orb.x-me.x,dy=orb.y-me.y,dist=Math.hypot(dx,dy)||1,sp=Math.max(2.2,Math.min(W,H)*.0055),wob=Math.sin(tick*.031)*1.1;
+    me.vx+=(dx/dist*sp-dy/dist*wob-me.vx)*.06;me.vy+=(dy/dist*sp+dx/dist*wob-me.vy)*.06;
+    me.x+=me.vx;me.y+=me.vy;seg.push(me.x,me.y);
+    if(dist<10){
+      if(seg.length>60){echoes.push({p:Float32Array.from(seg),i:0,dir:1});if(echoes.length>6)echoes.shift()}
+      seg=[me.x,me.y];orb=spot();
+    }
+    for(const e of echoes){const n=e.p.length/2-1;e.i+=e.dir;if(e.i>=n){e.i=n;e.dir=-1}else if(e.i<=0){e.i=0;e.dir=1}}
+  }
+  function glow(px,py,r,rgb,a){const g=x.createRadialGradient(px,py,0,px,py,r);g.addColorStop(0,`rgba(${rgb},${a})`);g.addColorStop(1,`rgba(${rgb},0)`);x.fillStyle=g;x.beginPath();x.arc(px,py,r,0,7);x.fill()}
+  function path(p,col,w){x.strokeStyle=col;x.lineWidth=w;x.beginPath();x.moveTo(p[0],p[1]);for(let i=2;i<p.length;i+=2)x.lineTo(p[i],p[i+1]);x.stroke()}
+  function draw(){
+    x.clearRect(0,0,W,H);x.lineCap='round';x.lineJoin='round';
+    for(const e of echoes){
+      path(e.p,'rgba(57,224,208,.11)',2);
+      const hx=e.p[e.i*2],hy=e.p[e.i*2+1];glow(hx,hy,32,'57,224,208',.38);x.fillStyle='#46e7d8';x.beginPath();x.arc(hx,hy,8,0,7);x.fill();
+    }
+    if(seg.length>4)path(seg,'rgba(255,90,60,.4)',3);
+    glow(orb.x,orb.y,40,'255,241,193',.5);x.fillStyle='#fff3cc';x.beginPath();x.arc(orb.x,orb.y,7,0,7);x.fill();
+    glow(me.x,me.y,54,'255,90,60',.55);x.fillStyle='#ff5a3c';x.beginPath();x.arc(me.x,me.y,12,0,7);x.fill();
+  }
+  function loop(t){
+    const dt=Math.min(100,t-(last||t));last=t;
+    if(seen){acc+=dt;while(acc>=16.67){step();acc-=16.67}draw()}
+    requestAnimationFrame(loop);
+  }
+  addEventListener('resize',()=>{size();draw()});size();
+  if('IntersectionObserver' in window)new IntersectionObserver(e=>{seen=e[0].isIntersecting}).observe(c);
+  for(let i=0;i<(still?2400:1100);i++)step();
+  draw();if(!still)requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>

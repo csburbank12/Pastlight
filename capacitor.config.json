@@ -1,0 +1,22 @@
+{
+  "appId": "com.chrisburbank.pastlight",
+  "appName": "Pastlight",
+  "webDir": "www",
+  "backgroundColor": "#120a0d",
+  "ios": {
+    "contentInset": "never",
+    "scrollEnabled": false,
+    "backgroundColor": "#120a0d",
+    "preferredContentMode": "mobile"
+  },
+  "android": {
+    "backgroundColor": "#120a0d"
+  },
+  "plugins": {
+    "SystemBars": {
+      "hidden": true,
+      "style": "DARK",
+      "initialViewportFitValueHint": "cover"
+    }
+  }
+}

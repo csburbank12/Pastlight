@@ -1,0 +1,19 @@
+{
+  "name": "pastlight",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Pastlight: a one-thumb arcade game where every path you take comes back as an afterimage.",
+  "scripts": {
+    "sync": "cap sync ios"
+  },
+  "dependencies": {
+    "@capacitor/android": "^9.1.0",
+    "@capacitor/core": "^9.1.0",
+    "@capacitor/ios": "^9.1.0"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^9.1.0",
+    "@fontsource/dm-sans": "^5.3.0",
+    "@fontsource/unbounded": "^5.3.0"
+  }
+}

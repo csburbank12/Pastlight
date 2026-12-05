@@ -1,0 +1,9 @@
+node_modules/
+.DS_Store
+*.ipa
+build/
+_site/
+# Android signing keys never go in the repository
+*.jks
+*.keystore
+keystore.properties

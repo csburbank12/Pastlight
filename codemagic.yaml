@@ -1,0 +1,83 @@
+# Codemagic builds Pastlight on a cloud Mac and uploads it to App Store Connect,
+# where it lands in TestFlight. Start a build by hand from the Codemagic dashboard.
+#
+# Before the first build (see the launch guide):
+#   1. In Codemagic: Team integrations > Developer Portal > add your App Store Connect
+#      API key and name it exactly PastlightKey.
+#   2. In Codemagic: codemagic.yaml settings > Code signing identities > generate an
+#      Apple Distribution certificate, then fetch the App Store profile for
+#      com.chrisburbank.pastlight that you made on developer.apple.com.
+#
+# Android (pastlight-android): builds the file you upload to Google Play (.aab) and emails
+# you a download link. Before its first build, in Codemagic: codemagic.yaml settings >
+# Code signing identities > Android keystores > upload pastlight-upload.jks with its
+# password, key alias "upload", and the reference name pastlight_upload.
+
+workflows:
+  pastlight-ios:
+    name: Pastlight iOS
+    max_build_duration: 60
+    instance_type: mac_mini_m2
+    integrations:
+      app_store_connect: PastlightKey
+    environment:
+      ios_signing:
+        distribution_type: app_store
+        bundle_identifier: com.chrisburbank.pastlight
+      node: latest
+      xcode: latest
+    scripts:
+      - name: Install packages
+        script: npm ci
+      - name: Copy the game into the iOS project
+        script: npx cap sync ios
+      - name: Apply code signing
+        script: xcode-project use-profiles --project "ios/App/App.xcodeproj"
+      - name: Give this upload a new build number
+        script: |
+          sed -i '' "s/CURRENT_PROJECT_VERSION = [0-9]*;/CURRENT_PROJECT_VERSION = $BUILD_NUMBER;/g" ios/App/App.xcodeproj/project.pbxproj
+          grep -m1 "CURRENT_PROJECT_VERSION" ios/App/App.xcodeproj/project.pbxproj
+      - name: Build the app
+        script: xcode-project build-ipa --project "ios/App/App.xcodeproj" --scheme "App"
+    artifacts:
+      - build/ios/ipa/*.ipa
+      - /tmp/xcodebuild_logs/*.log
+    publishing:
+      app_store_connect:
+        auth: integration
+        submit_to_testflight: true
+
+  pastlight-android:
+    name: Pastlight Android
+    max_build_duration: 45
+    instance_type: mac_mini_m2
+    environment:
+      android_signing:
+        - pastlight_upload
+      node: latest
+      java: 21
+    scripts:
+      - name: Install packages
+        script: npm ci
+      - name: Copy the game into the Android project
+        script: npx cap sync android
+      - name: Point Gradle at the Android SDK
+        script: echo "sdk.dir=$ANDROID_SDK_ROOT" > "$CM_BUILD_DIR/android/local.properties"
+      - name: Build the Google Play bundle
+        script: |
+          cd android
+          chmod +x gradlew
+          # Version 1 was built by Claude, so cloud builds start at 2 and go up by one each time.
+          export PASTLIGHT_VERSION_CODE=$((BUILD_NUMBER + 1))
+          echo "Version code: $PASTLIGHT_VERSION_CODE"
+          ./gradlew bundleRelease
+    artifacts:
+      - android/app/build/outputs/bundle/release/*.aab
+      - android/app/build/outputs/mapping/release/mapping.txt
+    publishing:
+      email:
+        recipients:
+          - chrisburbank@gmail.com
+        notify:
+          success: true
+          failure: true
