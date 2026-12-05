@@ -158,6 +158,7 @@ a.link{display:inline-flex;align-items:center}
 .done{display:flex;flex-wrap:wrap;gap:6px;justify-content:center}
 .done span{padding:4px 12px;border-radius:99px;border:1.5px solid var(--echo);font-size:14px}
 .done span.gb{border-color:#ffc83d}
+.done span.pz{border-color:transparent;background:linear-gradient(var(--bg),var(--bg)) padding-box,linear-gradient(90deg,#ff5d5d,#ffe85c,#5cf08d,#5ccfff,#8f72ff,#ff6fd8) border-box}
 </style>
 <section class="screen" id="over" hidden>
   <div class="printwrap"><div class="pw"><img id="print" width="1080" height="1350" alt="Long-exposure print of this run"><p class="nb" id="nb" hidden>New best</p></div></div>
@@ -403,6 +404,9 @@ const BADGES=[
   ['crowd','Crowd shot','Survive 15 afterimages at once',g=>g.peak>=15],
   ['neg5','Negative space','Erase 5 afterimages in one run',g=>g.eaten>=5],
   ['gold3','Golden hour','Grab 3 golden lights in one run',g=>g.golds>=3],
+  ['prism','Prism','Find a rare prism light',()=>S.life.prisms>=1],
+  ['spectrum','Full spectrum','Find 10 prism lights in total',()=>S.life.prisms>=10],
+  ['stars3','Three stars','Earn all three daily stars in one day',()=>Object.values(S.dstars).some(v=>v>=3)],
   ['c100','Century','Score 100 in one run',g=>g.score>=100],
   ['clean','No retakes','Score 50 without rewinding',g=>g.score>=50&&!g.rewinds],
   ['kit','Lens kit','Equip 4 lenses in one run',g=>g.lenses.length>=4],
@@ -413,9 +417,11 @@ const BADGES=[
 ];
 const KEY='pastlight.v1',PKEY='pastlight.prints',GKEY='pastlight.ghosts';
 const DT=1000/60,GRACE=45,QUICK=135,CAP=480,FREEZE=180,NEG=240,GOLDT=240,RWT=3000,ROLL=24;
+const PRISMT=300,PRISM_P=.01,STARS=[12,24,40],PRISM_C=['#ff5d5d','#ffad3b','#ffe85c','#5cf08d','#5ccfff','#8f72ff','#ff6fd8'];
+const starStr=n=>'★'.repeat(n)+'☆'.repeat(3-n);
 const SCALE=[0,2,4,7,9,12,14,16,19,21];
 const RM=matchMedia('(prefers-reduced-motion: reduce)').matches;
-let S={best:0,daily:{},theme:'darkroom',sound:true,music:true,haptics:true,ghostOn:true,sens:1.35,runs:0,tips:0,xp:0,m:[],mdone:0,streak:0,lastDaily:'',swapDay:'',seenShutter:false,seenFlash:false,seenNeg:false,seenGold:false,badges:[],life:{}};
+let S={best:0,daily:{},theme:'darkroom',sound:true,music:true,haptics:true,ghostOn:true,sens:1.35,runs:0,tips:0,xp:0,m:[],mdone:0,streak:0,lastDaily:'',dstars:{},swapDay:'',seenShutter:false,seenFlash:false,seenNeg:false,seenGold:false,seenPrism:false,badges:[],life:{}};
 let PR=[],GH={best:null,daily:null},CH=null,lastBuzz=0,printJpeg='';
 let theme=THEMES[0],W=0,H=0,DPR=1,R=9,OR=11,SPD=12,A={x0:0,y0:0,x1:1,y1:1},vig=null,grainPat=null;
 let G=null,mode='menu',anchor=null,ac=null,drone=null,last=0,acc=0,hintT=0,toastT=0,rwReady=0,pickReady=0,pvIdx=-1,bumpT=0,lastScore=0;
@@ -478,8 +484,8 @@ function renderMenu(){
   $('bestM').textContent=S.best;
   $('rkName').textContent=ri.name;$('rkNum').textContent='rank '+(ri.i+1);
   $('rkXP').textContent=ri.hi?S.xp+' / '+ri.hi+' XP':S.xp+' XP';$('rkBar').style.width=(ri.f*100).toFixed(1)+'%';
-  $('dailyInfo').textContent=dateLabel()+(ds!=null?' · best '+ds:' · not played');
-  const st=S.streak>1&&(S.lastDaily===k||S.lastDaily===yesterday())?' · '+S.streak+'-day streak':'';
+  $('dailyInfo').textContent=dateLabel()+' · '+starStr(S.dstars[k]||0)+(ds!=null?' · best '+ds:'');
+  const st=S.streak>1&&S.lastDaily===k?' · '+S.streak+'-day streak':S.streak>1&&S.lastDaily===yesterday()?' · keep your '+S.streak+'-day streak':'';
   $('dailyMod').textContent=todayMod().name+st;
   $('chal').hidden=!CH;
   if(CH){$('chalH').textContent=CH.daily?"Today's exposure":'Beat '+CH.target;$('chalB').textContent=CH.daily?'A friend sent you today’s lights: '+todayMod().name+'.':'A friend sent you their exact lights.'}
@@ -490,7 +496,7 @@ function renderMenu(){
 }
 function renderDark(){
   const L=S.life;
-  $('life').innerHTML=[[L.runs,'runs'],[L.lights,'lights'],[L.close,'close calls'],[L.rolls,'rolls developed'],[L.eaten,'afterimages erased'],['x'+L.maxMult,'top streak']].map(s=>`<div><b>${typeof s[0]==='number'?s[0].toLocaleString():s[0]}</b><span>${s[1]}</span></div>`).join('');
+  $('life').innerHTML=[[L.runs,'runs'],[L.lights,'lights'],[L.close,'close calls'],[L.rolls,'rolls developed'],[L.eaten,'afterimages erased'],['x'+L.maxMult,'top streak'],[L.golds,'golden lights'],[L.prisms,'prism lights'],[L.stars,'daily stars']].map(s=>`<div><b>${typeof s[0]==='number'?s[0].toLocaleString():s[0]}</b><span>${s[1]}</span></div>`).join('');
   $('bdCount').textContent=S.badges.length+' of '+BADGES.length;
   $('badges').innerHTML=BADGES.map(b=>`<div class="bd${S.badges.includes(b[0])?' on':''}"><b>${b[1]}</b><span>${b[2]}</span></div>`).join('');
   const box=$('sheet');
@@ -539,7 +545,7 @@ function tone(f,d,type,v,to){
   o.connect(g);g.connect(ac.destination);o.start(t);o.stop(t+d+.03);
 }
 const later=(f,ms)=>setTimeout(()=>{try{f()}catch(e){}},ms);
-const HAP={get:'light',close:'soft',flash:'medium',shutter:'rigid',neg:'medium',eat:'light',gold:'success',pick:'selection',roll:'success',rewind:'medium',mission:'success',die:'heavy'};
+const HAP={get:'light',close:'soft',flash:'medium',shutter:'rigid',neg:'medium',eat:'light',gold:'success',prism:'success',prismOn:'selection',pick:'selection',roll:'success',rewind:'medium',mission:'success',die:'heavy'};
 function sfx(k,m){
   if(mode!=='menu'&&HAP[k])buzz(k==='get'&&m>=5?'medium':HAP[k]);
   if(!ac||!S.sound||mode==='menu')return;
@@ -550,6 +556,8 @@ function sfx(k,m){
     else if(k==='shutter'){tone(2600,.03,'square',.05);later(()=>tone(1700,.05,'square',.05),80)}
     else if(k==='neg'){tone(880,.35,'square',.04,220);tone(440,.45,'triangle',.12,110)}
     else if(k==='eat')tone(660*2**(Math.min(m,12)/12),.12,'triangle',.16);
+    else if(k==='prism')[1047,1319,1568,2093,2637,3136].forEach((f,i)=>later(()=>tone(f,.2,'sine',.12),i*45));
+    else if(k==='prismOn')[2093,2637,3136].forEach((f,i)=>later(()=>tone(f,.12,'sine',.05),i*80));
     else if(k==='gold')[784,988,1175,1568].forEach((f,i)=>later(()=>tone(f,.16,'triangle',.14),i*55));
     else if(k==='pick'){tone(523,.2,'sine',.1);later(()=>tone(784,.25,'sine',.1),90)}
     else if(k==='roll'){tone(160,.7,'sawtooth',.05,1400);[392,494,587,784].forEach((f,i)=>later(()=>tone(f,.5,'triangle',.1),120+i*70))}
@@ -581,7 +589,7 @@ function newGame(demo,daily,ch){
   const w=A.x1-A.x0,h=A.y1-A.y0,k=today(),seed=ch&&ch.seed?ch.seed:randSeed();
   G={demo,daily,ch:ch&&ch.seed?ch:null,seed,key:daily?'d'+k:'c'+seed,mod:daily?todayMod().id:'',wob:Math.random()*9,
     score:0,orbs:0,mult:1,maxMult:1,close:0,flashes:0,shutters:0,peak:0,eaten:0,golds:0,roll:1,esp:1,since:0,tick:0,freeze:0,neg:0,inv:0,bt:0,hs:0,rwfx:0,slide:0,rw:1,rewinds:0,moved:false,
-    L:{},lenses:[],picked:{},pickDue:false,gold:null,word:null,killer:0,
+    L:{},lenses:[],picked:{},pickDue:false,gold:null,word:null,killer:0,prism:null,prisms:0,mh:[],stars:0,
     ghost:demo||(ch&&ch.seed)?null:daily?(GH.daily&&GH.daily.date===k?GH.daily:null):GH.best,gs:0,lead:0,pbSaid:false,chSaid:false,rec:{x:[],y:[],s:[]},
     p:{x:A.x0+w/2,y:A.y0+h*.78,tx:0,ty:0},path:[],echoes:[],sliding:[],all:[],snaps:[],orb:null,parts:[],pops:[],flash:0,shake:0,dead:null,dieT:0,rwT:0};
   G.esp=rollSpeed(G);G.p.tx=G.p.x;G.p.ty=G.p.y;G.path=[G.p.x,G.p.y];lastScore=0;
@@ -611,6 +619,17 @@ function spawnOrb(){
     if(kind==='neg'&&!S.seenNeg){S.seenNeg=true;hint('Negative light: for 4 seconds your afterimages are prey. Erase them.',3800)}
   }
 }
+function spawnPrism(r){
+  const g=G,w=A.x1-A.x0,h=A.y1-A.y0,m=R*4;
+  for(let k=0;k<20;k++){
+    const x=A.x0+m+r()*(w-2*m),y=A.y0+m+r()*(h-2*m);
+    if(Math.hypot(x-g.p.x,y-g.p.y)>R*8&&Math.hypot(x-g.orb.x,y-g.orb.y)>R*6&&!(g.gold&&Math.hypot(x-g.gold.x,y-g.gold.y)<R*8)){
+      g.prism={x,y,t:PRISMT};sfx('prismOn');
+      if(!S.seenPrism){S.seenPrism=true;hint('A prism light! Rare: about 1 in 100 lights. Grab it before it fades.',3800)}
+      return;
+    }
+  }
+}
 function spawnGold(r){
   const g=G,w=A.x1-A.x0,h=A.y1-A.y0,m=R*4;
   for(let k=0;k<20;k++){
@@ -622,7 +641,7 @@ function spawnGold(r){
     }
   }
 }
-function snap(g){return {tick:g.tick,since:g.since,score:g.score,orbs:g.orbs,mult:g.mult,close:g.close,flashes:g.flashes,shutters:g.shutters,eaten:g.eaten,golds:g.golds,roll:g.roll,freeze:g.freeze,neg:g.neg,recN:g.rec.x.length,x:g.p.x,y:g.p.y,path:g.path.slice(),orb:{...g.orb},gold:g.gold?{...g.gold}:null,allN:g.all.length,echoes:g.echoes.map(e=>({pts:e.pts,n:e.n,i:e.i,d:e.d,age:e.age,cool:e.cool,loops:e.loops,f:e.f}))}}
+function snap(g){return {tick:g.tick,since:g.since,score:g.score,orbs:g.orbs,mult:g.mult,close:g.close,flashes:g.flashes,shutters:g.shutters,eaten:g.eaten,golds:g.golds,roll:g.roll,freeze:g.freeze,neg:g.neg,recN:g.rec.x.length,x:g.p.x,y:g.p.y,path:g.path.slice(),orb:{...g.orb},gold:g.gold?{...g.gold}:null,prism:g.prism?{...g.prism}:null,prisms:g.prisms,stars:g.stars,mhN:g.mh.length,allN:g.all.length,echoes:g.echoes.map(e=>({pts:e.pts,n:e.n,i:e.i,d:e.d,age:e.age,cool:e.cool,loops:e.loops,f:e.f}))}}
 function move(e,sp){if(e.n<2)return;e.i+=e.d*sp;if(e.i>=e.n-1){e.i=e.n-1;e.d=-1;e.loops++}else if(e.i<=0){e.i=0;e.d=1;e.loops++}}
 function step(){
   const g=G,p=g.p;g.tick++;g.since++;
@@ -660,6 +679,15 @@ function step(){
       burst(gd.x,gd.y,GOLD,26,4);pop(gd.x,gd.y-R*3,'+'+v,GOLD);sfx('gold');g.gold=null;hud();mCheck();
     }
   }
+  if(g.prism){
+    const pz=g.prism;pz.t--;
+    if(pz.t<=0){pop(pz.x,pz.y-R*2,'gone',theme.dim);g.prism=null}
+    else if(Math.hypot(pz.x-p.x,pz.y-p.y)<R+orR()*1.3+3){
+      const v=25+10*g.roll;g.score+=v;g.prisms++;g.hs=RM?0:90;g.flash=Math.max(g.flash||0,RM?.15:.45);
+      for(const c of PRISM_C)burst(pz.x,pz.y,c,7,4.6);
+      pop(pz.x,pz.y-R*3,'prism +'+v,PRISM_C[(g.tick>>2)%PRISM_C.length]);sfx('prism');g.prism=null;hud();mCheck();
+    }
+  }
   if(!g.demo){
     if(!g.pbSaid&&g.ghost&&g.ghost.score>0&&g.score>g.ghost.score){g.pbSaid=true;toast(g.daily?"Past today's best":'New best','You just passed your best run.');sfx('mission')}
     if(g.ch&&!g.chSaid&&g.score>g.ch.target){g.chSaid=true;toast('Challenge beaten','You passed their '+g.ch.target+'.');sfx('mission')}
@@ -676,6 +704,7 @@ function collect(){
   const g=G,o=g.orb,pm=g.mult,quick=g.orbs>0&&g.since<=quickT();
   g.mult=quick?Math.min(g.mult+1,9):1;g.maxMult=Math.max(g.maxMult,g.mult);
   g.orbs++;g.score+=g.mult+(g.L.bracket?1:0);
+  if(!g.demo){g.mh.push(g.mult);if(g.daily){const si=STARS.indexOf(g.orbs);if(si>=0){g.stars=si+1;pop(o.x,o.y-R*5,starStr(si+1),GOLD);later(()=>sfx('mission'),120)}}}
   burst(o.x,o.y,theme.orb,16,3.2);
   if(!g.demo){g.hs=RM?0:40;if(g.mult>pm&&WORDS[g.mult])g.word={t:WORDS[g.mult],l:1}}
   if(o.kind==='flash'){
@@ -699,6 +728,7 @@ function collect(){
   }
   g.path=[g.p.x,g.p.y];g.since=0;spawnOrb();
   if(!g.demo){
+    if(!g.prism&&g.orbs>=6){const r=rng(hash(g.key+':p'+g.orbs));if(r()<PRISM_P)spawnPrism(r)}
     if(!g.gold&&g.orbs>=4){const r=rng(hash(g.key+':g'+g.orbs));if(r()<.12)spawnGold(r)}
     for(const m of S.m)if(m.k==='total'&&!m.done)m.p++;
     hud();tutorial('get');mCheck();
@@ -746,7 +776,7 @@ function doRewind(){
   let sn=null;for(const s of g.snaps)if(s.tick<=g.tick-170)sn=s;
   sn=sn||g.snaps[0];if(!sn){gameOver();return}
   Object.assign(g,{tick:sn.tick,since:sn.since,score:sn.score,orbs:sn.orbs,mult:sn.mult,close:sn.close,flashes:sn.flashes,shutters:sn.shutters,eaten:sn.eaten,golds:sn.golds,roll:sn.roll,freeze:sn.freeze,neg:sn.neg});
-  g.esp=rollSpeed(g);g.p.x=g.p.tx=sn.x;g.p.y=g.p.ty=sn.y;g.path=sn.path.slice();g.orb={...sn.orb};g.gold=sn.gold?{...sn.gold}:null;g.all.length=sn.allN;
+  g.esp=rollSpeed(g);g.p.x=g.p.tx=sn.x;g.p.y=g.p.ty=sn.y;g.path=sn.path.slice();g.orb={...sn.orb};g.gold=sn.gold?{...sn.gold}:null;g.prism=sn.prism?{...sn.prism}:null;g.prisms=sn.prisms||0;g.stars=sn.stars||0;g.mh.length=Math.min(g.mh.length,sn.mhN||0);g.all.length=sn.allN;
   for(const k of ['x','y','s'])g.rec[k].length=Math.min(g.rec[k].length,sn.recN);
   g.echoes=sn.echoes.map(e=>({...e}));g.snaps=g.snaps.filter(s=>s.tick<=sn.tick);g.sliding=[];g.slide=0;
   g.dead=null;g.rw--;g.rewinds++;g.inv=110;g.rwfx=1;g.shake=0;g.pickDue=false;
@@ -756,14 +786,16 @@ function doRewind(){
 function gameOver(){
   const g=G;if(!g||mode==='over')return;
   mode='over';droneStop();hint('');
-  const prev=S.best,nb=g.score>prev,k=today(),dprev=S.daily[k],xp0=S.xp,r0=rankOf(xp0),L=S.life;
+  const prev=S.best,nb=g.score>prev,k=today(),dprev=S.daily[k],ps=S.dstars[k]||0,xp0=S.xp,r0=rankOf(xp0),L=S.life;
   S.runs++;S.tips++;if(nb)S.best=g.score;
-  L.runs++;L.lights+=g.orbs;L.close+=g.close;L.rolls+=g.roll-1;L.eaten+=g.eaten;L.golds+=g.golds;L.maxMult=Math.max(L.maxMult,g.maxMult);
+  L.runs++;L.lights+=g.orbs;L.close+=g.close;L.rolls+=g.roll-1;L.eaten+=g.eaten;L.golds+=g.golds;L.prisms+=g.prisms;L.maxMult=Math.max(L.maxMult,g.maxMult);
   const rec={score:g.score,x:g.rec.x,y:g.rec.y,s:g.rec.s.concat([g.score])};
   if(g.daily){
     if(dprev==null||g.score>dprev){S.daily[k]=g.score;GH.daily=Object.assign({date:k},rec)}
     const keys=Object.keys(S.daily).sort();while(keys.length>14)delete S.daily[keys.shift()];
     if(S.lastDaily!==k){S.streak=S.lastDaily===yesterday()?S.streak+1:1;S.lastDaily=k}
+    if(g.stars>ps){S.dstars[k]=g.stars;L.stars+=g.stars-ps}
+    const sk=Object.keys(S.dstars).sort();while(sk.length>14)delete S.dstars[sk.shift()];
   }else if(nb)GH.best=rec;
   saveGhosts();
   mCheck();
@@ -781,7 +813,7 @@ function gameOver(){
   let msg;
   if(g.ch)msg=g.score>g.ch.target?'You beat their '+g.ch.target+' by '+(g.score-g.ch.target)+'. Send it back.':(g.ch.target-g.score)+' short of their '+g.ch.target+'. Same lights, go again.';
   else if(r1>r0)msg='Rank up: '+RANKS[r1][0]+'.'+(film?' '+film.name+' film unlocked.':'');
-  else if(g.daily)msg=dprev==null||g.score>dprev?'Your best exposure today. Same lights for everyone until midnight.':"Today's best is "+dprev+'. Same lights all day.';
+  else if(g.daily){const have=Math.max(g.stars,ps),left=have<3?STARS[have]-g.orbs:0;msg=g.stars>ps?starStr(g.stars)+(g.stars===3?' All three stars today. New lights at midnight.':' New star today. '+STARS[g.stars]+' lights earns the next.'):have===3?starStr(3)+' You have all three stars today. New lights at midnight.':left+' more light'+(left===1?'':'s')+' for '+(have?'your next':'today’s first')+' star.'}
   else if(nb&&prev>0)msg='Beat your old best by '+(g.score-prev)+'.';
   else if(g.ghost&&g.lead>0)msg='You led your best run by '+g.lead+' before it slipped away.';
   else if(g.score>0&&prev-g.score<=10)msg=prev===g.score?'Tied with your best.':prev-g.score+' from your best.';
@@ -790,7 +822,7 @@ function gameOver(){
   else if(S.daily[k]==null)msg="Today's exposure is "+todayMod().name+'. You haven’t played it yet.';
   else{const m=S.m[0];msg='Next mission: '+MT[m.k].t(m.n)+'.'}
   $('nudge').textContent=msg;
-  $('doneList').innerHTML=nbg.map(n=>'<span class="gb">Badge: '+n+'</span>').join('')+done.map(m=>'<span>Done: '+MT[m.k].t(m.n)+'</span>').join('')+(kept?'<span>Kept in your darkroom</span>':'');
+  $('doneList').innerHTML=(g.prisms?'<span class="pz">Prism light'+(g.prisms>1?' ×'+g.prisms:'')+'</span>':'')+nbg.map(n=>'<span class="gb">Badge: '+n+'</span>').join('')+done.map(m=>'<span>Done: '+MT[m.k].t(m.n)+'</span>').join('')+(kept?'<span>Kept in your darkroom</span>':'');
   $('orName').textContent=ri.name;$('orGain').textContent='+'+(g.orbs+bonus)+' XP';
   $('orXP').textContent=ri.hi?S.xp+' / '+ri.hi:S.xp+' XP';
   $('shareBtn').textContent=g.ch?'Reply':g.daily?'Share':'Challenge';
@@ -802,13 +834,19 @@ function gameOver(){
   const a=$('again');a.disabled=true;setTimeout(()=>{a.disabled=false},600);
   gcPost(g);
 }
+function runRow(g){
+  const m=g.mh||[],n=m.length;if(!n)return '';
+  const seg=Math.max(4,Math.ceil(n/12));let s='';
+  for(let i=0;i<n;i+=seg){const v=Math.max(...m.slice(i,i+seg));s+=v>=9?'🟪':v>=7?'🟥':v>=5?'🟧':v>=3?'🟨':'⬜'}
+  return s+(g.prisms?' 🌈':'');
+}
 function shareText(){
   const g=G;if(!g)return '';
-  const u=PLAY_URL(),code=g.seed.toUpperCase()+'-'+g.score;
-  if(g.daily)return 'Pastlight daily, '+dateLabel()+' ('+todayMod().name+'): '+g.score+' points, '+g.orbs+' lights, x'+g.maxMult+' streak. Everyone gets the same lights today.'+(u?' Play them: '+u+'#daily':storeTail());
-  const how=u?u+'#c-'+g.seed+'-'+g.score+' (in the app, tap Enter a code and type '+code+')':'open Pastlight, tap Enter a code, and type '+code+'.'+storeTail();
-  if(g.ch)return 'I scored '+g.score+' on your Pastlight challenge (you had '+g.ch.target+'). Try my run: '+how;
-  return 'I scored '+g.score+' in Pastlight. Beat me on the exact same lights: '+how;
+  const u=PLAY_URL(),code=g.seed.toUpperCase()+'-'+g.score,row=runRow(g),line=row?row+'\n':'',tail=storeTail().trim();
+  if(g.daily)return 'Pastlight daily '+starStr(g.stars)+'\n'+dateLabel()+' · '+todayMod().name+'\n'+line+g.score+' points · '+g.orbs+' lights'+(S.streak>1&&S.lastDaily===today()?' · day '+S.streak:'')+(u?'\n'+u+'#daily':tail?'\n'+tail:'');
+  const how=u?u+'#c-'+g.seed+'-'+g.score+' (in the app, tap Enter a code and type '+code+')':'open Pastlight, tap Enter a code, and type '+code+'.'+(tail?' '+tail:'');
+  if(g.ch)return 'I scored '+g.score+' on your Pastlight challenge (you had '+g.ch.target+').\n'+line+'Try my run: '+how;
+  return 'I scored '+g.score+' in Pastlight.\n'+line+'Beat me on the exact same lights: '+how;
 }
 function addPrint(pc,g){
   if(PR.length>=12&&g.score<=PR[PR.length-1].s)return false;
@@ -932,6 +970,14 @@ function drawGame(now){
     cx.save();cx.translate(gd.x,gd.y);cx.rotate(now/400);cx.beginPath();cx.moveTo(0,-pr*1.5);cx.lineTo(pr,0);cx.lineTo(0,pr*1.5);cx.lineTo(-pr,0);cx.closePath();cx.fill();
     if(!t.dark){cx.strokeStyle='#5a4300';cx.lineWidth=1.5;cx.stroke()}cx.restore();
     cx.strokeStyle=GOLD;cx.lineWidth=3;cx.beginPath();cx.arc(gd.x,gd.y,pr*2,-Math.PI/2,-Math.PI/2+f*6.2832);cx.stroke();cx.globalAlpha=1;
+  }
+  if(g.prism){
+    const pz=g.prism,f=pz.t/PRISMT,pr=orR()*1.2*(1+.1*Math.sin(now/90)),a=f<.25&&((pz.t>>3)%2)?.35:1,hue=(now/5)%360;
+    cx.globalAlpha=a*.22;cx.fillStyle=`hsl(${hue},100%,62%)`;disc(pz.x,pz.y,pr*3);
+    cx.save();cx.translate(pz.x,pz.y);cx.rotate(now/320);cx.globalAlpha=a;
+    for(let i=0;i<6;i++){cx.fillStyle=`hsl(${(hue+i*60)%360},95%,${t.dark?62:46}%)`;cx.beginPath();cx.moveTo(0,0);cx.arc(0,0,pr*1.3,i*1.0472,(i+1)*1.0472);cx.closePath();cx.fill()}
+    cx.restore();cx.globalAlpha=a;cx.fillStyle='#fff';disc(pz.x,pz.y,pr*.42);
+    cx.strokeStyle=`hsl(${(hue+180)%360},100%,62%)`;cx.lineWidth=3;cx.beginPath();cx.arc(pz.x,pz.y,pr*2,-Math.PI/2,-Math.PI/2+f*6.2832);cx.stroke();cx.globalAlpha=1;
   }
   if(!g.dead){
     const blink=g.inv>0&&(g.inv>>3)%2,hot=g.mult>=5;
@@ -1110,7 +1156,7 @@ $('optMus').onchange=e=>{S.music=e.target.checked;if(S.music)audioInit();save()}
 $('optSens').oninput=e=>{S.sens=+e.target.value||1.35;$('sensV').textContent=S.sens.toFixed(2)+'x'};
 $('optSens').onchange=save;
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&IOS)nat('gcStatus').catch(()=>{})});
-$('optTips').onclick=()=>{S.tips=0;S.seenShutter=S.seenFlash=S.seenNeg=S.seenGold=false;save();toast('Tips are back','They show on your next 3 runs.')};
+$('optTips').onclick=()=>{S.tips=0;S.seenShutter=S.seenFlash=S.seenNeg=S.seenGold=S.seenPrism=false;save();toast('Tips are back','They show on your next 3 runs.')};
 $('films').onclick=e=>{const b=e.target.closest('.film');if(!b||b.disabled)return;S.theme=b.dataset.id;save();applyTheme();renderMenu()};
 document.addEventListener('keydown',e=>{
   if(e.target&&(e.target.tagName==='TEXTAREA'||e.target.tagName==='INPUT'))return;
@@ -1151,7 +1197,8 @@ const boot=()=>{
   try{const v=JSON.parse(localStorage.getItem(GKEY)||'null');const ok=r=>r&&Array.isArray(r.x)&&Array.isArray(r.y)&&Array.isArray(r.s)&&Number.isFinite(+r.score);if(v){GH.best=ok(v.best)?v.best:null;GH.daily=ok(v.daily)?v.daily:null}}catch(e){}
   if(!S.daily||typeof S.daily!=='object')S.daily={};
   if(!Array.isArray(S.badges))S.badges=[];
-  S.life=Object.assign({runs:0,lights:0,close:0,rolls:0,eaten:0,golds:0,maxMult:1},S.life&&typeof S.life==='object'?S.life:{});
+  if(!S.dstars||typeof S.dstars!=='object')S.dstars={};
+  S.life=Object.assign({runs:0,lights:0,close:0,rolls:0,eaten:0,golds:0,prisms:0,stars:0,maxMult:1},S.life&&typeof S.life==='object'?S.life:{});
   if(!S.life.runs&&S.runs)S.life.runs=S.runs;
   S.xp=Math.max(0,+S.xp||0);S.sens=clamp(+S.sens||1.35,1,2.2);
   fillMissions();init();
